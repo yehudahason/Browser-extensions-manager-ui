@@ -1,133 +1,94 @@
-import { useEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import Card from "../components/Card";
-import { type CardsArray } from "../types/types";
-const Home = () => {
-  const base = import.meta.env.BASE_URL;
+import ExtensionFilters from "../components/ExtensionFilters";
+import ThemeHeader from "../components/ThemeHeader";
+import { useExtensions } from "../hooks/useExtensions";
+import { filterExtensions } from "../lib/extensions";
+import type { ExtensionFilter } from "../types/extension";
 
-  const [allCards, setAllCards] = useState<CardsArray>([]);
-  const [activeFilter, setActiveFilter] = useState("all");
+type CardAction = "remove" | "toggle";
 
-  const themeToggle = () => {
-    document.body.classList.toggle("dark");
-  };
-  // 🔥 Toggle by name (stable identity)
-  const toggleCard = (name: string | undefined) => {
-    setAllCards((prev) =>
-      prev.map((card) =>
-        card.name === name ? { ...card, isActive: !card.isActive } : card,
-      ),
+export default function Home() {
+  const { extensions, status, toggle, remove } = useExtensions();
+  const [filter, setFilter] = useState<ExtensionFilter>("all");
+  const [announcement, setAnnouncement] = useState("");
+  const visibleExtensions = filterExtensions(extensions, filter);
+  const mainRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const pendingFocus = useRef<{ index: number; action: CardAction } | null>(null);
+
+  // When a focused card disappears, move to the same control on the next
+  // visible card, the previous card, or the selected filter if none remain.
+  useLayoutEffect(() => {
+    const pending = pendingFocus.current;
+    if (!pending) return;
+    pendingFocus.current = null;
+
+    const controls = listRef.current?.querySelectorAll<HTMLElement>(
+      `[data-card-action="${pending.action}"]`,
     );
-  };
-  const removeCard = (name: string | undefined) => {
-    setAllCards((prev) => prev.filter((card) => card.name !== name));
-  };
-  // 🔥 Derived filtered data (NO duplicate state)
-  const filteredCards = useMemo(() => {
-    switch (activeFilter) {
-      case "active":
-        return allCards.filter((card) => card.isActive);
-      case "inactive":
-        return allCards.filter((card) => !card.isActive);
-      default:
-        return allCards;
+    if (controls?.length) {
+      controls[Math.min(pending.index, controls.length - 1)]?.focus();
+    } else {
+      mainRef.current?.querySelector<HTMLButtonElement>('.filter-list [aria-pressed="true"]')?.focus();
     }
-  }, [allCards, activeFilter]);
+  });
 
-  // 🔥 Fetch once
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const response = await fetch(`${base}/data.json`);
-        const data = await response.json();
-        setAllCards(data);
-      } catch (error) {
-        console.error("Error fetching data:", error);
-      }
-    };
+  function preserveFocus(name: string, action: CardAction) {
+    if (listRef.current?.contains(document.activeElement)) {
+      pendingFocus.current = {
+        index: visibleExtensions.findIndex((extension) => extension.name === name),
+        action,
+      };
+    }
+  }
 
-    fetchData();
-  }, [base]);
+  function handleFilter(next: ExtensionFilter) {
+    setFilter(next);
+    setAnnouncement("");
+  }
+
+  function handleToggle(name: string) {
+    const extension = visibleExtensions.find((item) => item.name === name);
+    if (!extension) return;
+    if (filter !== "all") preserveFocus(name, "toggle");
+    toggle(name);
+    setAnnouncement(`${name} ${extension.isActive ? "deactivated" : "activated"}.`);
+  }
+
+  function handleRemove(name: string) {
+    preserveFocus(name, "remove");
+    remove(name);
+    setAnnouncement(`${name} removed.`);
+  }
+
+  const count = visibleExtensions.length;
+  const filterName = filter === "all" ? "" : `${filter} `;
+  const summary = status === "loading"
+    ? "Loading extensions…"
+    : status === "error"
+      ? "Unable to load extensions. Please refresh the page to try again."
+      : `${count} ${filterName}extension${count === 1 ? "" : "s"} shown.`;
 
   return (
-    <main className="main">
-      <header className="top-nav">
-        <div className="brand">
-          <img
-            className="logo-light"
-            src={`${base}assets/images/logo.svg`}
-            alt="Extensions logo"
-          />
-          <img
-            className="logo-dark"
-            src={`${base}assets/images/logo-white.svg`}
-            alt="Extensions logo"
-          />
+    <div className="main">
+      <ThemeHeader />
+      <main className="extension-manager" ref={mainRef}>
+        <ExtensionFilters filter={filter} onChange={handleFilter} />
+        <p role="status" aria-atomic="true" className="sr-only">
+          {announcement ? `${announcement} ` : ""}{summary}
+        </p>
+        {status !== "ready" ? (
+          <p className="list-message" aria-hidden="true">{summary}</p>
+        ) : count === 0 ? (
+          <p className="list-message">No {filterName}extensions to display.</p>
+        ) : null}
+        <div className="container" ref={listRef} aria-busy={status === "loading"}>
+          {visibleExtensions.map((extension) => (
+            <Card key={extension.name} extension={extension} onToggle={handleToggle} onRemove={handleRemove} />
+          ))}
         </div>
-
-        <button
-          className="theme-toggle"
-          aria-label="Toggle theme"
-          onClick={themeToggle}
-        >
-          <img
-            src={`${base}assets/images/icon-moon.svg`}
-            alt=""
-            className="moon-icon"
-          />
-          <img
-            src={`${base}assets/images/icon-sun.svg`}
-            alt=""
-            className="sun-icon"
-          />
-        </button>
-      </header>
-
-      <section className="secondary-nav">
-        <h1 className="section-title">Extensions List</h1>
-
-        <ul className="filter-list" aria-label="filter list">
-          <li>
-            <button
-              className={`filter-btn ${activeFilter === "all" ? "active" : ""}`}
-              onClick={() => setActiveFilter("all")}
-            >
-              All
-            </button>
-          </li>
-          <li>
-            <button
-              className={`filter-btn ${activeFilter === "active" ? "active" : ""}`}
-              onClick={() => setActiveFilter("active")}
-            >
-              Active
-            </button>
-          </li>
-          <li>
-            <button
-              className={`filter-btn ${activeFilter === "inactive" ? "active" : ""}`}
-              onClick={() => setActiveFilter("inactive")}
-            >
-              Inactive
-            </button>
-          </li>
-        </ul>
-      </section>
-
-      <div className="container">
-        {filteredCards.map((card) => (
-          <Card
-            key={card.name}
-            logo={card.logo}
-            name={card.name}
-            description={card.description}
-            isActive={card.isActive}
-            onToggle={toggleCard}
-            onRemove={removeCard}
-          />
-        ))}
-      </div>
-    </main>
+      </main>
+    </div>
   );
-};
-
-export default Home;
+}

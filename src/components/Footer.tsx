@@ -13,7 +13,7 @@ export default function Footer() {
       >
         @Yehuda Hason
       </a>
-      <span className="year" aria-hidden="true">
+      <span className="year">
         2026
       </span>
     </footer>

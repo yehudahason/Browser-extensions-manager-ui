@@ -1,55 +1,50 @@
-import { type CardProps } from "../types/types";
+import { useId } from "react";
+import { assetUrl } from "../lib/extensions";
+import type { Extension } from "../types/extension";
 
-const Card = ({
-  logo,
-  name,
-  description,
-  isActive,
-  onToggle,
-  onRemove,
-}: CardProps) => {
-  const base = import.meta.env.BASE_URL;
+interface CardProps {
+  extension: Extension;
+  onToggle: (name: string) => void;
+  onRemove: (name: string) => void;
+}
 
-  const uniqueId = name?.replace(/\s+/g, "-").toLowerCase();
+export default function Card({ extension, onToggle, onRemove }: CardProps) {
+  const { logo, name, description, isActive } = extension;
+  const id = useId();
 
   return (
-    <article className="card" aria-labelledby={`title-${uniqueId}`}>
+    <article className="card" aria-labelledby={`${id}-title`}>
       <div className="top-card">
-        <img src={base + logo} alt="" role="presentation" />
-
+        <img src={assetUrl(logo)} alt="" />
         <div className="text">
-          <h3 id={`title-${uniqueId}`} className="card-title">
-            {name}
-          </h3>
+          <h2 id={`${id}-title`} className="card-title">{name}</h2>
           <p className="card-description">{description}</p>
         </div>
       </div>
-
       <div className="bottom-card">
         <button
+          type="button"
           className="btn"
+          data-card-action="remove"
           onClick={() => onRemove(name)}
           aria-label={`Remove ${name}`}
         >
           Remove
         </button>
-
         <div className="toggle-group">
           <input
             type="checkbox"
-            id={`toggle-${uniqueId}`}
-            className="sr-only" // Hide visually, keep for screen readers
+            role="switch"
+            id={`${id}-toggle`}
+            data-card-action="toggle"
             checked={isActive}
             onChange={() => onToggle(name)}
           />
-          {/* 3. Text inside the label for screen readers */}
-          <label htmlFor={`toggle-${uniqueId}`} className="toggle-label">
-            <span className="sr-only">Activate {name}</span>
+          <label htmlFor={`${id}-toggle`} className="toggle-label">
+            <span className="sr-only">{name}</span>
           </label>
         </div>
       </div>
     </article>
   );
-};
-
-export default Card;
+}
